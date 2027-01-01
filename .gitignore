@@ -9,3 +9,6 @@ src-tauri/icons/android/
 src-tauri/icons/ios/
 
 artifacts/
+
+*.key
+*.pem

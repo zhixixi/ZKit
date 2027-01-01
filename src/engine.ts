@@ -1,11 +1,10 @@
+import { generateForTool } from "./random";
 import { format } from "sql-formatter";
 import xml from "xml-formatter";
 import YAML from "yaml";
-import { encode, decode } from "he";
-import { CronExpressionParser } from "cron-parser";
+import { nextRuns } from "./cron";
 import QR from "qrcode";
 import Papa from "papaparse";
-import { JSONPath } from "jsonpath-plus";
 import { colord } from "colord";
 import {
   md5,
@@ -100,21 +99,6 @@ export async function run({
         collapseContent: true,
         throwOnFailure: true,
       });
-    case "yaml":
-      return YAML.stringify(YAML.parse(s), { indent: n });
-    case "html":
-    case "css": {
-      const prettier = await import("prettier/standalone");
-      const plugin =
-        id === "html"
-          ? await import("prettier/plugins/html")
-          : await import("prettier/plugins/postcss");
-      return prettier.format(s, {
-        parser: id,
-        plugins: [plugin.default],
-        tabWidth: n,
-      });
-    }
     case "base64":
       return a
         ? unbase(s)
@@ -134,8 +118,6 @@ export async function run({
             .split("")
             .map((c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"))
             .join("");
-    case "entity":
-      return a ? decode(s) : encode(s, { useNamedReferences: true });
     case "jwt": {
       const parts = t.split(".");
       if (parts.length !== 3) fail("JWT 应有三段");
@@ -170,36 +152,16 @@ export async function run({
       if (!/^-?\d+$/.test(p)) fail("请输入整数天数");
       return new Date(start + Number(p) * 86400000).toISOString().slice(0, 10);
     }
-    case "cron": {
-      if (!/^\S+(\s+\S+){4,5}$/.test(t)) fail("请输入五段或六段 Cron 表达式");
-      const expr = CronExpressionParser.parse(t);
-      return Array.from({ length: 10 }, () =>
-        expr.next().toDate().toLocaleString(),
-      ).join("\n");
-    }
+    case "cron":
+      return nextRuns(t).join("\n") || "没有未来的执行时间";
     case "uuid":
       return Array.from({ length: count(t) }, () => crypto.randomUUID()).join(
         "\n",
       );
-    case "random":
-      return Array.from(
-        crypto.getRandomValues(new Uint8Array(count(t, 4096))),
-        (b) =>
-          "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[
-            b & 63
-          ],
-      ).join("");
+    case "password":
+      return generateForTool(id, t, p);
     case "qr":
       return QR.toDataURL(s, { width: 512, margin: 3 });
-    case "mock":
-      return pretty(
-        Array.from({ length: count(t) }, (_, i) => ({
-          id: i + 1,
-          name: ["林晓", "张晨", "李明", "王宁"][Math.floor(Math.random() * 4)],
-          email: "user" + (i + 1) + "@example.com",
-          active: Math.random() > 0.5,
-        })),
-      );
     case "case": {
       if (a < 2) return a ? s.toLowerCase() : s.toUpperCase();
       const words = s
@@ -213,21 +175,14 @@ export async function run({
             .join("")
         : words.join("_");
     }
-    case "regex": {
-      if (!p) fail("请输入表达式");
-      const matches = [];
-      for (const m of s.matchAll(new RegExp(p, "gu"))) {
-        matches.push({ index: m.index, match: m[0], groups: m.slice(1) });
-        if (matches.length > 5000) fail("超过 5000 项，请缩小匹配范围");
-      }
-      return pretty(matches);
-    }
-    case "path":
-      return pretty(JSONPath({ path: p, json: JSON.parse(s), eval: false }));
     case "radix": {
       const r = Number(p);
-      if (![2, 8, 10, 16].includes(r) || !/^[-+]?[\da-f]+$/i.test(t))
-        fail("请输入合法整数，进制可选 2、8、10、16");
+      if (
+        ![2, 8, 10, 16].includes(r) ||
+        !/^[-+]?[0-9a-f]+$/i.test(t) ||
+        [...t.replace(/^[-+]/, "")].some((c) => parseInt(c, 16) >= r)
+      )
+        fail("请输入有效的 " + r + " 进制整数");
       const v =
         BigInt(
           ({ 2: "0b", 8: "0o", 10: "", 16: "0x" }[r] ?? "") +

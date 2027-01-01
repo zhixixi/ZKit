@@ -12,12 +12,16 @@ try {
   await p.waitForSelector(".success");
   await p.screenshot({ path: "dist/preview.png" });
   const nav = p.locator(".navItem");
-  assert.equal(await nav.count(), 32);
-  for (let i = 0; i < 32; i++) {
+  assert.equal(await nav.count(), 25);
+  for (let i = 0; i < 25; i++) {
     const item = nav.nth(i);
     const name = await item.innerText();
     await item.click();
-    if (i === 26 || i >= 29)
+    if (
+      ["文件校验", "图片压缩", "图片格式转换", "图片转 Base64"].includes(
+        name.trim(),
+      )
+    )
       await p
         .locator("input[type=file]")
         .setInputFiles("src-tauri/icons/128x128.png");
