@@ -5126,6 +5126,7 @@ dependencies = [
  "block2",
  "objc2-app-kit",
  "rfd",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-process",
